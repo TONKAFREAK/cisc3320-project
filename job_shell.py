@@ -1,4 +1,4 @@
-"""HW2: a small POSIX shell with process-group job control."""
+"""A shell with foreground and background jobs."""
 
 import errno
 import os
@@ -9,7 +9,6 @@ from dataclasses import dataclass
 
 
 def parse_command(line):
-    """Split arguments and recognize a final unquoted, unescaped ampersand."""
     line = line.rstrip()
     quote = None
     escaped = False
@@ -92,8 +91,7 @@ class Shell:
             print(f"[{job.number}] Stopped {job.command}")
 
     def launch(self, args, background):
-        # Hold the child until the parent has created its group and, for a
-        # foreground job, handed it the terminal. This prevents early TTY reads.
+        # Let the parent set up the job before the child reads the terminal.
         gate_in, gate_out = os.pipe()
         try:
             pid = os.fork()

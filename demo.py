@@ -1,4 +1,4 @@
-"""Run the PyShell slides' two sessions against a temporary disk image."""
+"""Run the two PyShell demo sessions."""
 
 import subprocess
 import sys

@@ -1,4 +1,4 @@
-"""HW5: fixed-capacity heap simulation with metadata-only blocks."""
+"""Simulate a fixed-size heap."""
 
 import argparse
 import shlex
@@ -87,26 +87,28 @@ class Allocator:
 
 
 def execute(allocator, args):
-    match args:
-        case ["alloc", name, size]:
-            block = allocator.alloc(name, int(size))
-            return f"Allocated {name} at {block.start} ({block.size} bytes)"
-        case ["free", name]:
-            block = allocator.free(name)
-            return f"Freed {name} at {block.start} ({block.size} bytes)"
-        case ["stats"]:
-            stats = allocator.stats()
-            return (f"Used: {stats.used}, free: {stats.free}, largest hole: {stats.largest_hole}, "
-                    f"holes: {stats.holes}, fragmentation: {stats.fragmentation:.1%}")
-        case ["map"]:
-            return "\n".join(f"[{block.start}, {block.start + block.size}) "
-                             f"{block.name if block.name is not None else 'free'}"
-                             for block in allocator.blocks)
-        case ["policy", policy]:
-            allocator.set_policy(policy)
-            return f"Policy: {policy}"
-        case _:
-            raise ValueError("commands: alloc NAME SIZE, free NAME, stats, map, policy first|best|worst")
+    command = args[0] if args else ""
+    if command == "alloc" and len(args) == 3:
+        name, size = args[1:]
+        block = allocator.alloc(name, int(size))
+        return f"Allocated {name} at {block.start} ({block.size} bytes)"
+    if command == "free" and len(args) == 2:
+        name = args[1]
+        block = allocator.free(name)
+        return f"Freed {name} at {block.start} ({block.size} bytes)"
+    if command == "stats" and len(args) == 1:
+        stats = allocator.stats()
+        return (f"Used: {stats.used}, free: {stats.free}, largest hole: {stats.largest_hole}, "
+                f"holes: {stats.holes}, fragmentation: {stats.fragmentation:.1%}")
+    if command == "map" and len(args) == 1:
+        return "\n".join(f"[{block.start}, {block.start + block.size}) "
+                         f"{block.name if block.name is not None else 'free'}"
+                         for block in allocator.blocks)
+    if command == "policy" and len(args) == 2:
+        policy = args[1]
+        allocator.set_policy(policy)
+        return f"Policy: {policy}"
+    raise ValueError("commands: alloc NAME SIZE, free NAME, stats, map, policy first|best|worst")
 
 
 def main():

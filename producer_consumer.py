@@ -1,4 +1,4 @@
-"""HW4: run the same bounded-buffer workload with threads and processes."""
+"""Run a bounded buffer with threads or processes."""
 
 import argparse
 import multiprocessing
@@ -13,8 +13,10 @@ def produce(buffer, producer, count):
 
 
 def consume(buffer, results, work):
-    while (item := buffer.get()) is not None:
-        # Pure Python work makes the CPU-bound part of the comparison visible.
+    while True:
+        item = buffer.get()
+        if item is None:
+            return
         digest = item[0] + item[1]
         for _ in range(work):
             digest = (1664525 * digest + 1013904223) & 0xFFFFFFFF
@@ -43,8 +45,7 @@ def run(mode, producers, consumers, capacity, count, work=0):
         worker.start()
     received = {}
     duplicates = 0
-    # Drain the result queue while the workers run. Multiprocessing workers
-    # can otherwise block at exit while their queue feeder flushes the pipe.
+    # Read results before joining workers so the result pipe can drain.
     for _ in range(producers * count):
         item, digest = results.get()
         duplicates += item in received

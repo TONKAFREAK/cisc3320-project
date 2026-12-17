@@ -1,4 +1,4 @@
-"""Bounded worker queue for real POSIX processes started by PyShell OS."""
+"""Run queued jobs in worker threads."""
 
 import errno
 import os
@@ -104,8 +104,7 @@ class JobQueue:
             return job.state, job.output, job.log_error
 
     def _signal(self, job, sig):
-        # Called with changed held. A worker clears process while holding the
-        # same lock that protects its poll/reap, so a reaped PID is never signaled.
+        # Hold the condition lock so the worker cannot reap during a signal.
         if job.process is None:
             return False
         try:
@@ -173,24 +172,22 @@ class JobQueue:
                 else:
                     job = self.pending.pop(0)
                 job.started = monotonic()
+                output = None
                 try:
                     output = tempfile.TemporaryFile()
+                    job.process = subprocess.Popen(
+                        job.argv, cwd=job.cwd, stdin=subprocess.DEVNULL,
+                        stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+                    )
                 except OSError as error:
-                    launch_error = error
-                else:
-                    try:
-                        job.process = subprocess.Popen(
-                            job.argv, cwd=job.cwd, stdin=subprocess.DEVNULL,
-                            stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
-                        )
-                        job.pid = job.process.pid
-                        job.state = "Running"
-                        launch_error = None
-                    except OSError as error:
+                    if output is not None:
                         output.close()
-                        launch_error = error
-                if launch_error is not None:
+                    launch_error = error
                     job.state = "Finishing"
+                else:
+                    job.pid = job.process.pid
+                    job.state = "Running"
+                    launch_error = None
                 self.changed.notify_all()
 
             if launch_error is not None:

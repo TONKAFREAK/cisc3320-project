@@ -1,4 +1,4 @@
-"""HW6: a block filesystem with an image-backed superblock, bitmaps and inodes."""
+"""Run a small filesystem backed by a disk image."""
 
 import argparse
 import os
@@ -262,7 +262,6 @@ class ToyFS:
                 f"{self.layout.first_data} reserved); inodes: {inodes}/{self.layout.inodes} used")
 
     def check(self):
-        """Walk references from the root and compare them with both bitmaps."""
         occupied = set(range(self.layout.first_data))
         reachable = set()
         pending = [0]
@@ -338,26 +337,29 @@ FS_COMMANDS = {"mkdir", "ls", "write", "cat", "rm", "stat", "fsstat", "check"}
 
 
 def execute(fs, args):
-    match args:
-        case ["mkdir", path]:
+    command = args[0] if args else ""
+    if len(args) == 2:
+        command, path = args
+        if command == "mkdir":
             fs.mkdir(path)
-        case ["ls", path]:
+            return ""
+        if command == "ls":
             return "\n".join(fs.ls(path))
-        case ["write", path, *words] if words:
-            fs.write(path, " ".join(words).encode("utf-8"))
-        case ["cat", path]:
+        if command == "cat":
             return fs.cat(path).decode("utf-8", errors="replace").removesuffix("\n")
-        case ["rm", path]:
+        if command == "rm":
             fs.rm(path)
-        case ["stat", path]:
+            return ""
+        if command == "stat":
             return fs.stat(path)
-        case ["fsstat"]:
-            return fs.fsstat()
-        case ["check"]:
-            return fs.check()
-        case _:
-            raise DiskError("commands: mkdir PATH, ls PATH, write PATH TEXT, cat PATH, rm PATH, stat PATH, fsstat, check")
-    return ""
+    if command == "write" and len(args) >= 3:
+        fs.write(args[1], " ".join(args[2:]).encode("utf-8"))
+        return ""
+    if command == "fsstat" and len(args) == 1:
+        return fs.fsstat()
+    if command == "check" and len(args) == 1:
+        return fs.check()
+    raise DiskError("commands: mkdir PATH, ls PATH, write PATH TEXT, cat PATH, rm PATH, stat PATH, fsstat, check")
 
 
 def main():
@@ -373,19 +375,16 @@ def main():
     while True:
         try:
             command = shlex.split(input())
-            match command:
-                case ["exit"]:
-                    return
-                case ["save"]:
-                    fs.save(args.image)
-                case ["load"]:
-                    fs = ToyFS.load(args.image)
-                case []:
-                    continue
-                case _:
-                    output = execute(fs, command)
-                    if output:
-                        print(output)
+            if command == ["exit"]:
+                return
+            if command == ["save"]:
+                fs.save(args.image)
+            elif command == ["load"]:
+                fs = ToyFS.load(args.image)
+            elif command:
+                output = execute(fs, command)
+                if output:
+                    print(output)
         except EOFError:
             return
         except (OSError, ValueError) as error:

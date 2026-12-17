@@ -1,4 +1,4 @@
-"""PyShell OS: one REPL for queued POSIX jobs, a heap and a toy filesystem."""
+"""Run the PyShell OS command prompt."""
 
 import argparse
 import json
@@ -139,7 +139,8 @@ class PyShell:
     def _set_alias(self, name, expansion):
         if not name or name in BUILTINS or any(not (char.isalnum() or char in "-_") for char in name):
             raise ValueError("alias name must use letters, digits, '-' or '_' and be distinct from built-ins")
-        updated = self.aliases | {name: expansion}
+        updated = self.aliases.copy()
+        updated[name] = expansion
         self.storage.write_aliases(updated)
         self.aliases = updated
 
@@ -173,60 +174,65 @@ class PyShell:
                 print(output)
         elif command in {"alloc", "free", "map", "policy", "stats"}:
             print(allocator.execute(self.heap, args))
+        elif command in {"jobs", "metrics"} and not values:
+            for description in self.queue.snapshot(metrics=command == "metrics"):
+                print(description)
+        elif command == "fg":
+            self._foreground(self._job(values))
+        elif command == "bg":
+            self.queue.resume(self._job(values), required=True)
+        elif command == "stop":
+            self.queue.stop(self._job(values))
+        elif command == "kill":
+            self.queue.cancel(self._job(values))
+        elif command == "scheduler" and len(values) == 1:
+            policy = values[0]
+            self.queue.set_policy(policy)
+            print(f"Scheduler: {policy}")
+        elif command == "run":
+            if len(values) < 4 or values[0] != "--priority" or values[2] != "--":
+                raise ValueError("invalid arguments for run")
+            self._start(values[3:], background, int(values[1]))
+        elif command == "alias":
+            if len(values) >= 2:
+                self._set_alias(values[0], values[1:])
+            elif not values:
+                for name, expansion in sorted(self.aliases.items()):
+                    print(f"{name} = {shlex.join(expansion)}")
+            else:
+                raise ValueError("invalid arguments for alias")
+        elif command == "unalias" and len(values) == 1:
+            name = values[0]
+            if name not in self.aliases:
+                raise ValueError(f"unknown alias {name}")
+            updated = self.aliases.copy()
+            del updated[name]
+            self.storage.write_aliases(updated)
+            self.aliases = updated
+        elif command == "history" and not values:
+            for number, entry in enumerate(self.storage.history(), 1):
+                print(f"{number:>3}  {entry}")
+        elif command == "memstat" and not values:
+            print(memstat())
+        elif command == "pwd" and not values:
+            print(self.cwd)
+        elif command == "cd" and len(values) <= 1:
+            path = Path(values[0] if values else "~").expanduser()
+            destination = (self.cwd / path).resolve()
+            if not destination.is_dir():
+                raise ValueError(f"not a directory: {destination}")
+            self.cwd = destination
+        elif command == "save" and not values:
+            self.storage.save()
+        elif command == "help" and not values:
+            print("Built-ins: " + ", ".join(sorted(BUILTINS)))
+            print("Use COMMAND & to queue a background job, or run --priority N -- COMMAND &.")
+        elif command == "exit" and not values:
+            return False
+        elif command in BUILTINS:
+            raise ValueError(f"invalid arguments for {command}")
         else:
-            match args:
-                case ["jobs"] | ["metrics"]:
-                    for description in self.queue.snapshot(metrics=command == "metrics"):
-                        print(description)
-                case ["fg", *jobs]:
-                    self._foreground(self._job(jobs))
-                case ["bg", *jobs]:
-                    self.queue.resume(self._job(jobs), required=True)
-                case ["stop", *jobs]:
-                    self.queue.stop(self._job(jobs))
-                case ["kill", *jobs]:
-                    self.queue.cancel(self._job(jobs))
-                case ["scheduler", policy]:
-                    self.queue.set_policy(policy)
-                    print(f"Scheduler: {policy}")
-                case ["run", "--priority", priority, "--", *argv] if argv:
-                    self._start(argv, background, int(priority))
-                case ["alias"]:
-                    for name, expansion in sorted(self.aliases.items()):
-                        print(f"{name} = {shlex.join(expansion)}")
-                case ["alias", name, *expansion] if expansion:
-                    self._set_alias(name, expansion)
-                case ["unalias", name]:
-                    if name not in self.aliases:
-                        raise ValueError(f"unknown alias {name}")
-                    updated = self.aliases.copy()
-                    del updated[name]
-                    self.storage.write_aliases(updated)
-                    self.aliases = updated
-                case ["history"]:
-                    for number, entry in enumerate(self.storage.history(), 1):
-                        print(f"{number:>3}  {entry}")
-                case ["memstat"]:
-                    print(memstat())
-                case ["pwd"]:
-                    print(self.cwd)
-                case ["cd"] | ["cd", _]:
-                    path = Path(values[0] if values else "~").expanduser()
-                    destination = (self.cwd / path).resolve()
-                    if not destination.is_dir():
-                        raise ValueError(f"not a directory: {destination}")
-                    self.cwd = destination
-                case ["save"]:
-                    self.storage.save()
-                case ["help"]:
-                    print("Built-ins: " + ", ".join(sorted(BUILTINS)))
-                    print("Use COMMAND & to queue a background job, or run --priority N -- COMMAND &.")
-                case ["exit"]:
-                    return False
-                case _ if command in BUILTINS:
-                    raise ValueError(f"invalid arguments for {command}")
-                case _:
-                    self._start(args, background)
+            self._start(args, background)
         return True
 
 
